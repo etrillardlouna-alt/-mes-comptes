@@ -876,6 +876,24 @@ body[data-page=promo].jeu-ouvert main>button#lancer{display:none!important}
 document.querySelector('main').append(b);
 b.onclick=()=>{document.body.classList.add('jeu-ouvert');j.querySelector('canvas').nextElementSibling.click();j.scrollIntoView({block:'center'})};
 new MutationObserver(()=>document.body.classList.remove('jeu-ouvert')).observe(document.body,{attributes:true,attributeFilter:['data-page']})})()</script>
+<script>(()=>{const P=document.getElementById('panneau'),API='https://api.github.com/repos/etrillardlouna-alt/-mes-comptes/contents/index.html',CLE='maj-github-cle';
+const d=document.createElement('details');d.id='maj-github';d.style.cssText='margin:12px 0;border:1px solid #d4af5a;border-radius:14px;background:#161618;padding:4px 14px';
+d.innerHTML='<summary style="padding:14px 0;cursor:pointer">Mise à jour de l’application</summary><p>Clé GitHub (une seule fois)</p><input type="password" autocomplete="off" placeholder="github_pat_…" style="width:100%;box-sizing:border-box;font-size:16px;padding:12px"><p>Nouveau fichier index.html</p><input type="file" accept=".html,text/html" style="max-width:100%"><p><button type="button" style="padding:12px 16px">Mettre à jour</button> <button type="button" style="padding:12px 16px">Oublier la clé</button></p><p role="status"></p>';
+const [cle,fic]=d.querySelectorAll('input'),[ok,oubli]=d.querySelectorAll('button'),etat=d.querySelector('[role=status]'),dire=t=>etat.textContent=t;
+try{cle.value=localStorage.getItem(CLE)||''}catch(e){}
+oubli.onclick=()=>{try{localStorage.removeItem(CLE)}catch(e){}cle.value='';dire('Clé effacée de cet appareil.')};
+ok.onclick=async()=>{const k=cle.value.trim(),f=fic.files[0];if(!k||!f)return dire('Il faut la clé et le fichier.');
+ok.disabled=true;try{const texte=await f.text();
+if(!texte.includes("d.id='maj-"+"github'")||!texte.includes('window.claude={'+'use')||!texte.trimEnd().endsWith('</html>'))return dire('Fichier refusé : il est incomplet, ou il n’a pas la synchronisation et ce bouton.');
+const h={Authorization:'Bearer '+k,Accept:'application/vnd.github+json'};dire('Envoi en cours…');
+const a=await fetch(API,{headers:h,cache:'no-store'});if(!a.ok)throw a.status;const sha=(await a.json()).sha;
+const contenu=await new Promise((res,non)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=non;r.readAsDataURL(f)});
+const r=await fetch(API,{method:'PUT',headers:h,body:JSON.stringify({message:'Mise à jour depuis l’application',content:contenu,sha})});if(!r.ok)throw r.status;
+try{localStorage.setItem(CLE,k)}catch(e){}
+dire('C’est envoyé. Attendez quelques minutes, puis fermez et rouvrez l’application.')}
+catch(e){dire('Échec ('+e+'). Vérifiez la clé, ses droits et la connexion.')}finally{ok.disabled=false}};
+P.insertBefore(d,P.querySelector('footer'))})();
+</script>
 </body>
 </html>
 
