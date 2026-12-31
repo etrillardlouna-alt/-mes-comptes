@@ -11,12 +11,15 @@ const auth=U.getAuth(app);await auth.authStateReady();
 if(!auth.currentUser)await U.signInAnonymously(auth);
 const fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true}),uid=auth.currentUser.uid;
 await new Promise(ok=>{let box,stop;const voir=()=>{stop=F.onSnapshot(F.doc(fs,'membres',uid),s=>{
-if(s.exists()){box&&box.remove();stop();ok();return}
-if(box)return;box=document.createElement('div');
-box.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;background:#111;color:#fff;border:1px solid #d4af37;border-radius:12px;padding:14px;font:15px system-ui';
-box.innerHTML='<p>Code de cet appareil à autoriser dans Firebase :</p><p style="user-select:all;-webkit-user-select:all;word-break:break-all;color:#d4af37"></p><button type="button" style="padding:10px 16px">Copier le code</button>';
-box.children[1].textContent=uid;box.children[2].onclick=()=>navigator.clipboard.writeText(uid);
-document.body.append(box)},()=>setTimeout(voir,5000))};voir()});
+const dem=F.doc(fs,'demandes',uid);
+if(s.exists()){window.__refuse=false;if(box){box.remove();F.deleteDoc(dem).catch(()=>{})}stop();ok();return}
+window.__refuse=true;if(box)return;box=document.createElement('div');
+box.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;background:#111;color:#fff;border:1px solid #e5787a;border-left-width:4px;border-radius:12px;padding:14px;font:15px system-ui';
+box.innerHTML='<p style="margin:0 0 8px"><b>Anomalie : accès non autorisé</b><br>Cet appareil n’a pas encore accès au carnet.</p><input maxlength="20" placeholder="Ton nom" aria-label="Ton nom" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin-bottom:8px"><button type="button" style="padding:10px 16px">Faire une demande</button><p role="status" style="margin:8px 0 0"></p>';
+const [champ,envoyer,info]=[box.querySelector('input'),box.querySelector('button'),box.querySelector('[role=status]')];
+envoyer.onclick=async()=>{const nom=champ.value.trim();if(!nom)return champ.focus();envoyer.disabled=true;info.textContent='Envoi…';
+try{await F.setDoc(dem,{nom,date:Date.now()});info.textContent='Demande envoyée. Attends l’autorisation.'}catch(e){envoyer.disabled=false;info.textContent='Demande non envoyée ('+(e.code||'erreur')+').'}};
+const qui=document.getElementById('choixqui');if(qui?.open){qui.append(box);qui.addEventListener('close',()=>{if(box.isConnected)document.body.append(box)},{once:true})}else document.body.append(box);box.onclick=e=>e.stopPropagation()},()=>setTimeout(voir,5000))};voir()});
 const doc=(c,i)=>{const r=F.doc(fs,c,i);return{set:v=>F.setDoc(r,v),delete:()=>F.deleteDoc(r),get:()=>F.getDoc(r)}};
 return{collection:c=>({doc:i=>doc(c,i),get:()=>F.getDocs(F.collection(fs,c)),onSnapshot:(a,b)=>F.onSnapshot(F.collection(fs,c),a,b)})}
 })().catch(e=>{window.__db=null;console.error(e);return null})))};
@@ -251,7 +254,7 @@ const fixes=new Map(),courants=new Map();let ligneKo=false;
 function montrer(){const tous=[...fixes,...courants];$u('urgence').classList.toggle('alerte',!!tous.length);
 $u('u-titre').textContent=tous.length?(tous.length>1?tous.length+' anomalies détectées':'1 anomalie détectée'):'Aucune anomalie détectée';
 $u('u-lignes').replaceChildren(...DOMAINES.map((d,i)=>{const r=document.createElement('div'),t=document.createElement('dt'),v=document.createElement('dd'),ko=tous.some(([,x])=>x.d===i),na=!ko&&i===2&&!ligneKo;t.textContent=d;v.textContent=ko?'Anomalie':na?'Inactif ici':'Conforme';v.className=ko?'ko':na?'na':'';r.append(t,v);return r}));
-$u('u-incidents').replaceChildren(...tous.map(([titre,x])=>{const p=document.createElement('p'),b=document.createElement('b');b.textContent=titre;p.append(b,'Action recommandée : demander à Claude '+x.c+', avec une capture de ce message.');return p}))}
+$u('u-incidents').replaceChildren(...tous.map(([titre,x])=>{const p=document.createElement('p'),b=document.createElement('b');b.textContent=titre;p.append(b,x.c.startsWith('!')?x.c.slice(1):'Action recommandée : demander à Claude '+x.c+', avec une capture de ce message.');return p}))}
 function notifier(){let n=$u('notif');if(!$u('urgence').classList.contains('alerte'))return n?.remove();
 if(!n){n=document.createElement('div');n.id='notif';n.setAttribute('role','alert');n.style.cssText='position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:20;max-width:600px;margin:auto;background:#1c1c1f;color:#f1efe9;font-size:13px;border:1px solid #e5787a;border-left-width:4px;border-radius:6px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none';document.body.append(n)}
 const t=[...fixes,...courants][0]?.[0]||$u('u-titre').textContent;n.textContent='Anomalie détectée : '+t+'. Voir la rubrique « Urgence ».';n.hidden=false;clearTimeout(n.t);n.t=setTimeout(()=>n.hidden=true,3500)}
@@ -266,6 +269,7 @@ const sansS=l=>JSON.stringify(l.map(({s,...a})=>a));
 async function comparer(){try{const docs=new Map((await col.get()).docs.map(d=>[d.id,d.data()]));
 enLigne=data.filter(a=>a.s===1&&!a.del).filter(a=>{const d=docs.get(a.id);return !d||F.some(k=>String(d[k]??'')!==String(a[k]??''))}).map(a=>a.nom||'Sans nom')}catch(e){enLigne=null}}
 function verifier(){const s=new Map(),ko=(t,d,c)=>s.set(t,{d,c});try{
+if(window.__refuse)ko('Accès non autorisé sur cet appareil',2,'!Appuie sur « Faire une demande ».');
 const boutons=['add','fini','annuler','exp','dl','iogo','ioclose','calok','calsuppr','calannuler','prec','suiv'];
 if(boutons.some(i=>!$u(i)?.onclick)||!$u('q').oninput)ko('Un bouton de la page ne répond plus',0,VERSION);
 if([...document.querySelectorAll('#list details .act button')].some(b=>!b.onclick))ko('Un bouton d’une fiche ne répond plus',0,VERSION);
@@ -287,7 +291,7 @@ if(persiste('refus',refus,2))ko('Enregistrement en ligne refusé ('+refus+')',2,
 if(live().some(x=>morts.has(x.id)))ko('Un compte supprimé est réapparu',1,SECU);
 const noms=live().map(x=>(x.nom||'').trim().toLowerCase()).filter(Boolean);if(new Set(noms).size!==noms.length)ko('Deux comptes portent le même nom',1,VERSION);
 if(persiste('secours',live().length&&!locales().length,3))ko('Aucune sauvegarde de secours sur cet appareil',1,SECU);
-if(persiste('depart',window.claude&&!col&&!$u('blocage'),8))ko('L’enregistrement en ligne n’a pas démarré',2,SECU);
+if(persiste('depart',window.claude&&!col&&!window.__refuse&&!$u('blocage'),8))ko('L’enregistrement en ligne n’a pas démarré',2,SECU);
 }catch(e){ko('La page n’a pas démarré correctement',3,VERSION)}
 const t=$u('etat').textContent;if(['Impossible d’enregistrer','Connexion en direct perdue','seulement pour l’instant'].some(m=>t.includes(m)))ko(t.replace(/\.$/,''),2,SECU);
 courants.clear();s.forEach((v,k)=>courants.set(k,v));montrer();
@@ -304,7 +308,7 @@ setTimeout(verifier,1500);setInterval(verifier,5000);
 </details>
 <p><button type="button" id="quisuis"></button></p>
 <div id="appareils" style="font-size:13px;color:var(--mute)"></div>
-<footer class="sign">© 2026. Tous droits réservés.<br>Version 10.4</footer>
+<footer class="sign">© 2026. Tous droits réservés.</footer>
 <p id="secu" style="text-align:left;font-size:11px;color:var(--mute);margin:12px 0 0">Sécurité 1.0</p>
 </main>
 <dialog id="dlg"><form id="f" tabindex="-1" autofocus style="outline:none">
@@ -884,7 +888,7 @@ try{cle.value=localStorage.getItem(CLE)||''}catch(e){}
 oubli.onclick=()=>{try{localStorage.removeItem(CLE)}catch(e){}cle.value='';dire('Clé effacée de cet appareil.')};
 ok.onclick=async()=>{const k=cle.value.trim(),f=fic.files[0];if(!k||!f)return dire('Il faut la clé et le fichier.');
 ok.disabled=true;try{const texte=await f.text();
-if(!texte.includes("d.id='maj-"+"github'")||!texte.includes('window.claude={'+'use')||!texte.trimEnd().endsWith('</html>'))return dire('Fichier refusé : il est incomplet, ou il n’a pas la synchronisation et ce bouton.');
+if(!texte.includes("d.id='maj-"+"github'")||!texte.includes('window.claude={'+'use')||!/<\/(script|html)>$/.test(texte.trimEnd()))return dire('Fichier refusé : il est incomplet, ou il n’a pas la synchronisation et ce bouton.');
 const h={Authorization:'Bearer '+k,Accept:'application/vnd.github+json'};dire('Envoi en cours…');
 const a=await fetch(API,{headers:h,cache:'no-store'});if(!a.ok)throw a.status;const sha=(await a.json()).sha;
 const contenu=await new Promise((res,non)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=non;r.readAsDataURL(f)});
@@ -894,6 +898,120 @@ dire('C’est envoyé. Attendez quelques minutes, puis fermez et rouvrez l’app
 catch(e){dire('Échec ('+e+'). Vérifiez la clé, ses droits et la connexion.')}finally{ok.disabled=false}};
 P.insertBefore(d,P.querySelector('footer'))})();
 </script>
+<script>(()=>{const CLE='verrou-ok-2';let ok=false,code='',suite=null,attente=null;try{ok=localStorage.getItem(CLE)==='1'}catch(e){}
+const st=document.createElement('style');st.textContent=`
+#verrou,#renom{width:min(330px,92vw);box-sizing:border-box;padding:22px 18px;border:3px solid transparent;border-radius:24px;color:#fff;background:linear-gradient(#09090c,#09090c) padding-box,linear-gradient(90deg,#285fe6,#fff,#ef4135,#285fe6) 0 0/200% 100% border-box;animation:vr-bord 2s linear infinite;font-family:Audiowide,'IBM Plex Sans',sans-serif;text-align:center}
+#verrou::backdrop,#renom::backdrop{background:rgba(5,5,8,.85)}
+#verrou h3,#renom h3{margin:0 0 16px;color:#d4af5a;text-shadow:0 0 8px #d4af5a;font-size:20px}
+#verrou .cases,#verrou .pave{display:grid;gap:10px}
+#verrou .cases{grid-template-columns:repeat(4,1fr)}
+#verrou .cases span{height:58px;line-height:58px;border:1px solid #d4af5a;border-radius:14px;background:#161618;font-size:30px;text-shadow:0 0 6px #fff,0 0 14px #285fe6,0 0 24px #285fe6;box-shadow:0 0 10px rgba(212,175,90,.4)}
+#verrou .pave{grid-template-columns:repeat(3,1fr)}
+#verrou .pave button{min-height:60px;border:1px solid #d4af5a;border-radius:16px;background:#161618;color:#fff;font:26px Audiowide,'IBM Plex Sans',sans-serif;touch-action:manipulation;text-shadow:0 0 6px #fff,0 0 14px #ef4135,0 0 24px #ef4135}
+#verrou .pave button:nth-child(3n+1){text-shadow:0 0 6px #fff,0 0 14px #285fe6,0 0 24px #285fe6}
+#verrou .pave button:nth-child(3n+2){text-shadow:0 0 6px #fff,0 0 14px #d4af5a,0 0 24px #d4af5a}
+#verrou .pave button:active{box-shadow:0 0 18px #d4af5a}
+#verrou p,#renom p{min-height:20px;margin:10px 0;color:#ef4135;text-shadow:0 0 8px #ef4135;font-size:14px}
+#renom input{width:100%;box-sizing:border-box;margin-bottom:12px;padding:12px;font-size:20px;text-align:center;border:1px solid #d4af5a;border-radius:14px;background:#161618;color:#fff;text-shadow:0 0 10px #285fe6}
+#renom button{padding:12px 16px;margin:4px;border:1px solid #d4af5a;border-radius:14px;background:#161618;color:#fff;font:16px Audiowide,sans-serif;text-shadow:0 0 10px #ef4135}
+#qui button,#choixqui button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@keyframes vr-bord{to{background-position:0 0,-200% 0}}`;
+document.head.append(st);
+const d=document.createElement('dialog');d.id='verrou';
+d.innerHTML='<h3>Code secret</h3><div class="cases"><span></span><span></span><span></span><span></span></div><p role="status"></p><div class="pave">'+['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(n=>'<button type="button" aria-label="'+(n==='✕'?'Fermer':n==='⌫'?'Corriger':n)+'">'+n+'</button>').join('')+'</div>';
+document.body.append(d);
+const cases=d.querySelectorAll('.cases span'),msg=d.querySelector('p'),voir=()=>cases.forEach((c,i)=>c.textContent=code[i]||'');
+d.querySelector('.pave').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=b.textContent;
+if(n==='✕'){d.close();return}
+if(n==='⌫')code=code.slice(0,-1);else if(code.length<4){code+=n;msg.textContent=''}
+voir();if(code.length<4)return;
+setTimeout(()=>{if(code.length<4)return;if(attente){const r=attente;attente=null;d.close();r(code)}else if(code==='4848'){ok=true;try{localStorage.setItem(CLE,'1')}catch(e){}d.close();suite&&suite.click()}else{msg.textContent='Code incorrect';code='';voir()}},250)};
+d.addEventListener('close',()=>{if(attente){const r=attente;attente=null;r(null)}});
+window.pave=t=>new Promise(r=>{code='';voir();msg.textContent='';d.querySelector('h3').textContent=t;attente=r;d.showModal()});
+addEventListener('click',e=>{if(ok||!e.target.closest||d.contains(e.target)||e.target.closest('#renom'))return;
+let b=e.target.closest('#maj-github summary,#d-acces summary');
+if(b)suite=b;else{b=e.target.closest('button');if(!b)return;suite=null;
+const t=b.textContent+' '+(b.getAttribute('aria-label')||'');
+if(!(/suppr|effacer|restaurer|retirer/i.test(t)||b.id==='calsuppr'||b.classList.contains('sup')))return}
+e.preventDefault();e.stopImmediatePropagation();d.querySelector('h3').textContent='Code secret';code='';voir();msg.textContent='';d.showModal()},true)})();
+
+(()=>{const P=new Map();let col=null,passe=false,occupe=false,mange=0,saisi=null;
+const attente=(()=>{try{return JSON.parse(localStorage.getItem(KEY+'-persos'))||{}}catch(e){return{}}})();
+const garderP=()=>{try{localStorage.setItem(KEY+'-persos',JSON.stringify(attente));localStorage.setItem(KEY+'-persos-vus',JSON.stringify([...P]))}catch(e){}};
+const envoi=n=>{const v=attente[n];col?.doc(n).set(v).then(()=>{if(attente[n]===v){delete attente[n];garderP()}}).catch(()=>{})};
+const ecrire=(n,v)=>{P.set(n,v);attente[n]=v;garderP();envoi(n)};
+try{JSON.parse(localStorage.getItem(KEY+'-persos-vus')).forEach(([n,v])=>P.set(n,v))}catch(e){}
+Object.entries(attente).forEach(([n,v])=>P.set(n,v));
+const hache=async c=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('perso:'+c)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const suivre=n=>{if(P.get(n)?.supprime)return '';const vu=new Set();while(P.get(n)?.vers&&!vu.has(n)){vu.add(n);n=P.get(n).vers}return P.get(n)?.supprime?'':n};
+const liste=()=>{try{return JSON.parse(localStorage.getItem(KEY+'-membres'))||[]}catch(e){return[]}};
+const moiDevient=n=>{choisi=n;try{localStorage.setItem(KEY+'-moi',n)}catch(e){}const q=document.getElementById('quisuis');q.textContent='Bonjour '+n+' !';signaler()};
+// autorise : crée le code s'il n'existe pas, sinon le demande
+async function autorise(n){const p=P.get(n),deja=saisi&&saisi.n===n.toLowerCase()?saisi.c:null;saisi=null;
+if(deja){const h=await hache(deja);if(p?.h){if(h!==p.h){alert('Code incorrect.');return false}return true}ecrire(n,{h});return true}
+if(!p?.h){const a=await pave('Crée le code de '+n);if(!a)return false;const b=await pave('Confirme le code');if(a!==b){if(b)alert('Les deux codes sont différents.');return false}
+const h=await hache(a);ecrire(n,{h});return true}
+const c=await pave('Code de '+n);if(!c)return false;if(await hache(c)!==p.h){alert('Code incorrect.');return false}return true}
+function appliquer(){const parti=n=>P.get(n).vers||P.get(n).supprime,anciens=[...P.keys()].filter(parti);
+try{localStorage.setItem(KEY+'-membres',JSON.stringify([...new Set([...liste().map(suivre),...[...P.keys()].filter(n=>!parti(n))])].filter(Boolean)))}catch(e){}
+data.forEach(a=>{if(a.proprio&&!a.del&&suivre(a.proprio)!==a.proprio){a.proprio=suivre(a.proprio);save(a)}});
+document.querySelectorAll('#choixqui>button,#f [name=proprio] option').forEach(b=>{if(anciens.includes(b.textContent))b.remove()});
+const m=moi();if(m&&suivre(m)!==m){if(suivre(m))moiDevient(suivre(m));else{choisi='';try{localStorage.removeItem(KEY+'-moi')}catch(e){}document.getElementById('quisuis').click()}}render()}
+window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('persos');c.onSnapshot(async s=>{if(s.metadata?.fromCache&&!s.docs.length)return;col=c;P.clear();s.docs.forEach(d=>P.set(d.id,d.data()));Object.entries(attente).forEach(([n,v])=>{P.set(n,v);envoi(n)});garderP();appliquer();
+const n=moi();if(n&&!P.get(n)?.h&&!occupe){occupe=true;await autorise(n);occupe=false}},()=>{})});
+const bouton=t=>t.closest?.('#choixqui>button');
+const nomDe=b=>b.querySelector('span')?.textContent||b.textContent;
+async function renommer(n){if(!await autorise(n))return;
+const r=document.createElement('dialog');r.id='renom';r.innerHTML='<h3>Mon perso</h3><input maxlength="20"><button type="button">Valider</button><button type="button">Annuler</button><button type="button">Supprimer ce perso</button>';document.body.append(r);
+const champ=r.querySelector('input'),[ok,non,sup]=r.querySelectorAll('button');let sur=false;sup.onclick=async()=>{if(!sur){sur=true;sup.textContent='Confirmer la suppression';return}r.close();ecrire(n,{supprime:true});appliquer()};champ.value=n;non.onclick=()=>r.close();r.onclose=()=>r.remove();
+ok.onclick=async()=>{const m=champ.value.trim();if(!m||m===n)return r.close();
+if(m.includes('/')||m==='.'||m==='..'||m==='Tout'||[...liste(),...P.keys()].some(x=>x.toLowerCase()===m.toLowerCase()&&x!==n&&!P.get(x)?.vers&&!P.get(x)?.supprime))return alert('Ce nom n’est pas disponible.');
+r.close();const h=P.get(n).h,etaitMoi=moi()===n;ecrire(m,{h});ecrire(n,{vers:m});if(etaitMoi)moiDevient(m);appliquer()};
+r.showModal()}
+let g=null,x=0,y=0;
+const remettre=()=>{if(g){g.style.translate='';g.style.transition='translate .2s'}g=null};
+addEventListener('pointerdown',e=>{const b=bouton(e.target);if(!b||nomDe(b)==='Tout')return;g=b;x=e.clientX;y=e.clientY;b.style.transition='none'},true);
+addEventListener('pointermove',e=>{if(!g)return;const dx=e.clientX-x;if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(e.clientY-y))g.style.translate=Math.max(-90,Math.min(0,dx))+'px'},true);
+addEventListener('DOMContentLoaded',()=>{const g=document.getElementById('groupe'),ok=g.querySelector('button'),c=document.createElement('input');
+c.id='code-perso';c.type='password';c.inputMode='numeric';c.maxLength=4;c.autocomplete='off';c.placeholder='Code à 4 chiffres';c.setAttribute('aria-label','Code à 4 chiffres');
+c.oninput=()=>c.value=c.value.replace(/\D/g,'');c.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}};ok.before(c);setTimeout(()=>{if(!document.getElementById('choixqui').open)document.getElementById('quisuis').click()});
+const st=document.createElement('style');st.textContent="#groupe input{width:100%;box-sizing:border-box;padding:14px;font-size:18px;text-align:center;border:2px solid #d4af5a;border-radius:16px;background:#161618;color:#fff;text-shadow:0 0 8px #2f9bff,0 0 18px #2f9bff;box-shadow:0 0 12px rgba(212,175,90,.5)}";document.head.append(st)});
+addEventListener('pointerup',e=>{if(!g)return;const n=nomDe(g),dx=e.clientX-x,dy=e.clientY-y;remettre();if(Math.abs(dx)>10)mange=Date.now();if(dx<-50&&Math.abs(dx)>Math.abs(dy))renommer(n)},true);
+addEventListener('pointercancel',remettre,true);
+document.head.insertAdjacentHTML('beforeend','<style>#choixqui>button{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}</style>');
+addEventListener('contextmenu',e=>{if(bouton(e.target))e.preventDefault()},true);
+addEventListener('click',e=>{const bloque=()=>{e.preventDefault();e.stopImmediatePropagation()};
+if(e.target.closest?.('#verrou,#renom'))return;
+if(bouton(e.target)&&Date.now()-mange<1200)return bloque();
+const b=e.target.closest?.('button');if(!b)return;
+if(b.matches('#groupe>button')){const g=b.parentElement,nom=g.querySelector('input').value.trim(),champ=g.querySelector('#code-perso'),c=champ.value;if(!nom)return;
+if(!/^\d{4}$/.test(c)){bloque();champ.focus();alert('Choisissez un code à 4 chiffres.');return}
+saisi={n:nom.toLowerCase(),c};champ.value='';return}
+if(b.matches('#choixqui>button')){if(passe){passe=false;return}const n=b.textContent;if(n===moi()&&P.get(n)?.h)return;bloque();
+autorise(n).then(v=>{if(v){passe=true;b.click()}});return}
+},true);
+})();
+</script>
+<script>(()=>{const P=document.getElementById('panneau'),d=document.createElement('details');d.id='d-acces';
+d.style.cssText='margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:#161618;padding:4px 10px';
+d.innerHTML='<summary style="padding:14px 4px;font-size:16px">Demandes d’accès</summary><div><p>Aucune demande.</p></div>';
+const zone=d.lastElementChild;P.append(d);const v=document.createElement('p');v.id='version';v.textContent='Version 1';P.append(v);const droits=P.querySelector('footer.sign');droits.style.textAlign='center';P.append(droits);const secu=document.getElementById('secu');secu.style.textAlign='center';P.append(secu);
+window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('demandes');c.onSnapshot(s=>{
+d.querySelector('summary').textContent='Demandes d’accès'+(s.docs.length?' ('+s.docs.length+')':'');
+if(!s.docs.length){zone.innerHTML='<p>Aucune demande.</p>';return}
+zone.replaceChildren(...s.docs.map(x=>{const id=x.id,v=x.data(),r=document.createElement('div');r.style.cssText='padding:10px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere';
+const lien='https://console.firebase.google.com/project/mes-compte-800ad/firestore/databases/-default-/data/~2Fmembres~2F'+encodeURIComponent(id);
+const n=document.createElement('b'),code=document.createElement('p'),a=document.createElement('a'),copie=document.createElement('button'),lienB=document.createElement('button'),non=document.createElement('button');
+n.textContent=(v.nom||'Sans nom')+' · '+new Date(v.date).toLocaleDateString('fr-FR');code.textContent=id;code.style.userSelect='all';
+a.href=lien;a.target='_blank';a.rel='noopener';a.textContent='Ouvrir dans Firebase';a.style.cssText='display:block;color:#d4af5a;padding:8px 0';
+const copier=(b,t)=>{b.type='button';b.style.marginRight='8px';const nom=b.textContent;b.onclick=async()=>{try{await navigator.clipboard.writeText(t);b.textContent='Copié'}catch(e){b.textContent='Copie impossible'}setTimeout(()=>b.textContent=nom,1500)}};
+copie.textContent='Copier le code';copier(copie,id);lienB.textContent='Copier le lien';copier(lienB,lien);
+non.type='button';non.textContent='Retirer';non.onclick=()=>c.doc(id).delete().catch(()=>alert('Impossible de retirer la demande.'));
+r.append(n,code,a,copie,lienB,non);return r}))},()=>{zone.innerHTML='<p>Lecture refusée : vérifie les règles Firebase.</p>'})})})();
+</script>
+<style>#panneau,#panneau *{font-family:Audiowide,'IBM Plex Sans',sans-serif!important;font-weight:400!important}
+#panneau #d-acces p[style]{font-family:'IBM Plex Sans',sans-serif!important;font-size:14px}
+#panneau #version{margin:22px 0 8px;text-align:center;font-size:20px;letter-spacing:.06em;color:#fff;text-shadow:0 0 4px #fff,0 0 10px #2f9bff,0 0 22px #2f9bff,0 0 36px #2f9bff}</style>
 </body>
 </html>
 
@@ -948,3 +1066,5 @@ champ.value='';noms();[...document.querySelectorAll('#choixqui button')].find(b=
 champ.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click()}};
 const avant=render;render=()=>{noms();avant()};
 render();const q=document.getElementById('quisuis');if(moi())q.textContent='Bonjour '+moi()+' !'})();</script>
+
+</html>
