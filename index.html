@@ -15,8 +15,9 @@ const dem=F.doc(fs,'demandes',uid);
 if(s.exists()){window.__refuse=false;if(box){box.remove();F.deleteDoc(dem).catch(()=>{})}stop();ok();return}
 window.__refuse=true;if(box)return;box=document.createElement('div');
 box.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;background:#111;color:#fff;border:1px solid #e5787a;border-left-width:4px;border-radius:12px;padding:14px;font:15px system-ui';
-box.innerHTML='<p style="margin:0 0 8px"><b>Anomalie : accès non autorisé</b><br>Cet appareil n’a pas encore accès au carnet.</p><input maxlength="20" placeholder="Ton nom" aria-label="Ton nom" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin-bottom:8px"><button type="button" style="padding:10px 16px">Faire une demande</button><p role="status" style="margin:8px 0 0"></p>';
-const [champ,envoyer,info]=[box.querySelector('input'),box.querySelector('button'),box.querySelector('[role=status]')];
+box.innerHTML='<p style="margin:0 0 8px"><b>Anomalie : accès non autorisé</b><br>Cet appareil n’a pas encore accès au carnet.</p><input maxlength="20" placeholder="Ton nom" aria-label="Ton nom" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin-bottom:8px"><button type="button" style="padding:10px 16px">Faire une demande</button> <button type="button" style="padding:10px 16px">Copier le lien</button><p role="status" style="margin:8px 0 0"></p>';
+const [champ,envoyer,copier,info]=[box.querySelector('input'),...box.querySelectorAll('button'),box.querySelector('[role=status]')];
+copier.onclick=async()=>{const lien='https://console.firebase.google.com/project/mes-compte-800ad/firestore/databases/-default-/data/~2Fmembres~2F'+encodeURIComponent(uid);try{await navigator.clipboard.writeText(lien);info.textContent='Lien copié.'}catch(e){try{const t=document.createElement('textarea');t.value=lien;document.body.append(t);t.select();document.execCommand('copy');t.remove();info.textContent='Lien copié.'}catch(x){info.textContent='Copie impossible.'}}};
 envoyer.onclick=async()=>{const nom=champ.value.trim();if(!nom)return champ.focus();envoyer.disabled=true;info.textContent='Envoi…';
 try{await F.setDoc(dem,{nom,date:Date.now()});info.textContent='Demande envoyée. Attends l’autorisation.'}catch(e){envoyer.disabled=false;info.textContent='Demande non envoyée ('+(e.code||'erreur')+').'}};
 const qui=document.getElementById('choixqui');if(qui?.open){qui.append(box);qui.addEventListener('close',()=>{if(box.isConnected)document.body.append(box)},{once:true})}else document.body.append(box);box.onclick=e=>e.stopPropagation()},()=>setTimeout(voir,5000))};voir()});
@@ -509,12 +510,13 @@ $('f').addEventListener('change',e=>{if(e.target.name==='argent'&&e.target.value
 $('dlg').addEventListener('close',sansErreur);$('q').oninput=render;
 $('exp').onclick=()=>{$('code').value=codeNow();$('iogo').textContent='Copier';$('io').showModal();$('iogo').click()};
 const codeNow=()=>JSON.stringify(live().map(({s,...a})=>a));
-$('dl').onclick=async()=>{const msg=t=>$('dlmsg').textContent=t;
-if(!live().length)return msg('Aucun compte à télécharger.');
-const titres=['Nom','Note','E-mail','Argent','Voitures','Dernière connexion','Gang','Accès','État','Fermé jusqu’à','Niveau','Entretenu le','Vider le','Travail à faire','State coins','Travail à faire voiture','Travail à faire loyer villa','Travail fini','Fini le','Compte de'];
-const texte=live().map(a=>F.map((k,i)=>CACHES.includes(k)?null:titres[i]+' : '+(k==='ferme'?(a[k]==='1'?'Fermé':'Ouvert'):['travail','voiture','villa','fait'].includes(k)?(a[k]==='1'?'Oui':'Non'):a[k]||'')).filter(l=>l!==null).join('\n')).join('\n\n');
-try{const d=await window.claude?.use('downloads');if(!d)return msg('Téléchargement indisponible ici. Utilise « Copier le code actuel ».');
-await d.save({filename:'mes-comptes-test.txt',data:texte+'\n'});msg('Fichier enregistré.')}catch(e){msg('Le fichier n’a pas été téléchargé.')}};
+$('dl').onclick=async()=>{const msg=t=>$('dlmsg').textContent=t;msg('Préparation du fichier…');
+try{let r=await fetch(location.href.split('#')[0],{cache:'no-store'});if(!r.ok)throw 0;let h=await r.text();
+if(!h.includes('window.claude={'+'use')){r=await fetch('https://raw.githubusercontent.com/etrillardlouna-alt/-mes-comptes/main/index.html',{cache:'no-store'});if(!r.ok)throw 0;h=await r.text()}
+const f=new File([h],'index.html',{type:'text/html'});
+if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return msg('Fichier index.html prêt.')}catch(e){if(e&&e.name==='AbortError')return msg('')}}
+const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download='index.html';document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('Fichier index.html téléchargé.')}
+catch(e){msg('Le fichier n’a pas pu être téléchargé.')}};
 $('ioclose').onclick=()=>$('io').close();
 $('iogo').onclick=()=>{$('code').select();navigator.clipboard?.writeText($('code').value).then(()=>$('iogo').textContent='Copié',()=>{})};
 addEventListener('online',()=>{push();envoyer()});
@@ -882,19 +884,20 @@ b.onclick=()=>{document.body.classList.add('jeu-ouvert');j.querySelector('canvas
 new MutationObserver(()=>document.body.classList.remove('jeu-ouvert')).observe(document.body,{attributes:true,attributeFilter:['data-page']})})()</script>
 <script>(()=>{const P=document.getElementById('panneau'),API='https://api.github.com/repos/etrillardlouna-alt/-mes-comptes/contents/index.html',CLE='maj-github-cle';
 const d=document.createElement('details');d.id='maj-github';d.style.cssText='margin:12px 0;border:1px solid #d4af5a;border-radius:14px;background:#161618;padding:4px 14px';
-d.innerHTML='<summary style="padding:14px 0;cursor:pointer">Mise à jour de l’application</summary><p>Clé GitHub (une seule fois)</p><input type="password" autocomplete="off" placeholder="github_pat_…" style="width:100%;box-sizing:border-box;font-size:16px;padding:12px"><p>Nouveau fichier index.html</p><input type="file" accept=".html,text/html" style="max-width:100%"><p><button type="button" style="padding:12px 16px">Mettre à jour</button> <button type="button" style="padding:12px 16px">Oublier la clé</button></p><p role="status"></p>';
-const [cle,fic]=d.querySelectorAll('input'),[ok,oubli]=d.querySelectorAll('button'),etat=d.querySelector('[role=status]'),dire=t=>etat.textContent=t;
+d.innerHTML='<summary style="padding:14px 0;cursor:pointer">Mise à jour de l’application</summary><p>Clé GitHub (une seule fois)</p><input type="password" autocomplete="off" placeholder="github_pat_…" style="width:100%;box-sizing:border-box;font-size:16px;padding:12px"><p>Nouveau fichier index.html</p><input type="file" accept=".html,text/html" style="max-width:100%"><p><button type="button" style="padding:12px 16px">Mettre à jour</button> <button type="button" style="padding:12px 16px">Oublier la clé</button></p><progress max="100" value="0" hidden style="width:100%;height:18px"></progress><p role="status"></p><p><button type="button" id="maj-refresh" style="padding:12px 16px">Rafraîchir la page</button></p>';
+const [cle,fic]=d.querySelectorAll('input'),[ok,oubli]=d.querySelectorAll('button'),etat=d.querySelector('[role=status]'),barre=d.querySelector('progress'),rafr=d.querySelector('#maj-refresh'),dire=t=>etat.textContent=t,pct=v=>{barre.hidden=false;barre.value=v};
+rafr.onclick=async()=>{dire('Rafraîchissement…');try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const w of await navigator.serviceWorker.getRegistrations())await w.unregister()}}catch(e){}location.replace(location.pathname+'?v='+Date.now())};
 try{cle.value=localStorage.getItem(CLE)||''}catch(e){}
 oubli.onclick=()=>{try{localStorage.removeItem(CLE)}catch(e){}cle.value='';dire('Clé effacée de cet appareil.')};
 ok.onclick=async()=>{const k=cle.value.trim(),f=fic.files[0];if(!k||!f)return dire('Il faut la clé et le fichier.');
 ok.disabled=true;try{const texte=await f.text();
 if(!texte.includes("d.id='maj-"+"github'")||!texte.includes('window.claude={'+'use')||!/<\/(script|html)>$/.test(texte.trimEnd()))return dire('Fichier refusé : il est incomplet, ou il n’a pas la synchronisation et ce bouton.');
 const h={Authorization:'Bearer '+k,Accept:'application/vnd.github+json'};dire('Envoi en cours…');
-const a=await fetch(API,{headers:h,cache:'no-store'});if(!a.ok)throw a.status;const sha=(await a.json()).sha;
+const a=await fetch(API,{headers:h,cache:'no-store'});if(!a.ok)throw a.status;const sha=(await a.json()).sha;pct(10);
 const contenu=await new Promise((res,non)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=non;r.readAsDataURL(f)});
-const r=await fetch(API,{method:'PUT',headers:h,body:JSON.stringify({message:'Mise à jour depuis l’application',content:contenu,sha})});if(!r.ok)throw r.status;
+pct(20);dire('Envoi en cours… 20 %');await new Promise((res,non)=>{const x=new XMLHttpRequest();x.open('PUT',API);x.setRequestHeader('Authorization','Bearer '+k);x.setRequestHeader('Accept','application/vnd.github+json');x.upload.onprogress=e=>{if(e.lengthComputable){const v=Math.round(20+e.loaded/e.total*75);pct(v);dire('Envoi en cours… '+v+' %')}};x.onload=()=>x.status<300?res():non(x.status);x.onerror=()=>non('réseau');x.send(JSON.stringify({message:'Mise à jour depuis l’application',content:contenu,sha}))});pct(100);
 try{localStorage.setItem(CLE,k)}catch(e){}
-dire('C’est envoyé. Attendez quelques minutes, puis fermez et rouvrez l’application.')}
+dire('Terminé, 100 %. Attends quelques minutes, puis touche « Rafraîchir la page ».')}
 catch(e){dire('Échec ('+e+'). Vérifiez la clé, ses droits et la connexion.')}finally{ok.disabled=false}};
 P.insertBefore(d,P.querySelector('footer'))})();
 </script>
@@ -957,15 +960,8 @@ try{localStorage.setItem(KEY+'-membres',JSON.stringify([...new Set([...liste().m
 data.forEach(a=>{if(a.proprio&&!a.del&&suivre(a.proprio)!==a.proprio){a.proprio=suivre(a.proprio);save(a)}});
 document.querySelectorAll('#choixqui>button,#f [name=proprio] option').forEach(b=>{if(anciens.includes(b.textContent))b.remove()});
 const m=moi();if(m&&suivre(m)!==m){if(suivre(m))moiDevient(suivre(m));else{choisi='';try{localStorage.removeItem(KEY+'-moi')}catch(e){}document.getElementById('quisuis').click()}}render()}
-window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('persos');c.onSnapshot(async s=>{if(s.metadata?.fromCache&&!s.docs.length)return;col=c;P.clear();s.docs.forEach(d=>P.set(d.id,d.data()));Object.entries(attente).forEach(([n,v])=>{P.set(n,v);envoi(n)});garderP();appliquer();nettoyer();
+window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('persos');c.onSnapshot(async s=>{if(s.metadata?.fromCache&&!s.docs.length)return;col=c;P.clear();s.docs.forEach(d=>P.set(d.id,d.data()));Object.entries(attente).forEach(([n,v])=>{P.set(n,v);envoi(n)});garderP();appliquer();
 const n=moi();if(n&&!P.get(n)?.h&&!occupe){occupe=true;await autorise(n);occupe=false}},()=>{})});
-const estDev=n=>/^dev$/i.test(String(n).trim());
-const nettoyer=()=>{let fait=false;try{fait=localStorage.getItem(KEY+'-nettoyage-dev')==='1'}catch(e){}if(fait||!col)return;
-const noms=[...new Set([...P.keys(),...liste(),...data.filter(a=>!a.del).map(a=>a.proprio)])].filter(Boolean);
-const j=noms.find(n=>estDev(n)&&!P.get(n)?.supprime&&!P.get(n)?.vers);if(!j)return;
-noms.filter(n=>!estDev(n)&&!P.get(n)?.supprime).forEach(n=>ecrire(n,{supprime:true}));
-try{localStorage.setItem(KEY+'-membres',JSON.stringify([j]));localStorage.setItem(KEY+'-nettoyage-dev','1')}catch(e){}
-if(moi()!==j)moiDevient(j);appliquer()};
 
 const bouton=t=>t.closest?.('#choixqui>button');
 const nomDe=b=>b.querySelector('span')?.textContent||b.textContent;
