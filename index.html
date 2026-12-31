@@ -957,20 +957,16 @@ try{localStorage.setItem(KEY+'-membres',JSON.stringify([...new Set([...liste().m
 data.forEach(a=>{if(a.proprio&&!a.del&&suivre(a.proprio)!==a.proprio){a.proprio=suivre(a.proprio);save(a)}});
 document.querySelectorAll('#choixqui>button,#f [name=proprio] option').forEach(b=>{if(anciens.includes(b.textContent))b.remove()});
 const m=moi();if(m&&suivre(m)!==m){if(suivre(m))moiDevient(suivre(m));else{choisi='';try{localStorage.removeItem(KEY+'-moi')}catch(e){}document.getElementById('quisuis').click()}}render()}
-window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('persos');c.onSnapshot(async s=>{if(s.metadata?.fromCache&&!s.docs.length)return;col=c;P.clear();s.docs.forEach(d=>P.set(d.id,d.data()));Object.entries(attente).forEach(([n,v])=>{P.set(n,v);envoi(n)});garderP();appliquer();
+window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('persos');c.onSnapshot(async s=>{if(s.metadata?.fromCache&&!s.docs.length)return;col=c;P.clear();s.docs.forEach(d=>P.set(d.id,d.data()));Object.entries(attente).forEach(([n,v])=>{P.set(n,v);envoi(n)});garderP();appliquer();nettoyer();
 const n=moi();if(n&&!P.get(n)?.h&&!occupe){occupe=true;await autorise(n);occupe=false}},()=>{})});
-addEventListener('DOMContentLoaded',()=>setTimeout(()=>{const P0=document.getElementById('panneau');if(!P0)return;
-const b=document.createElement('button');b.type='button';b.textContent='Garder seulement Junior';
-b.style.cssText='display:block;width:100%;margin:0 0 12px;padding:18px 14px;text-align:left;font-size:16px;border:1px solid #e5787a;border-radius:14px;background:#161618;color:#fff';
-b.onclick=async()=>{if(!col)return alert('Connexion en cours, réessaie dans un instant.');
+const estDev=n=>/^dev$/i.test(String(n).trim());
+const nettoyer=()=>{let fait=false;try{fait=localStorage.getItem(KEY+'-nettoyage-dev')==='1'}catch(e){}if(fait||!col)return;
 const noms=[...new Set([...P.keys(),...liste(),...data.filter(a=>!a.del).map(a=>a.proprio)])].filter(Boolean);
-const j=noms.find(n=>n.toLowerCase()==='junior'&&!P.get(n)?.supprime&&!P.get(n)?.vers)||'Junior';
-if(!await autorise(j))return;
-if(!await confirme('Supprimer tous les profils sauf Junior, pour tout le monde ?'))return;
-noms.filter(n=>n.toLowerCase()!=='junior').forEach(n=>ecrire(n,{supprime:true}));
-try{localStorage.setItem(KEY+'-membres',JSON.stringify([j]))}catch(e){}
-moiDevient(j);appliquer();alert('Il ne reste que Junior.')};
-P0.insertBefore(b,document.getElementById('d-acces'))}));
+const j=noms.find(n=>estDev(n)&&!P.get(n)?.supprime&&!P.get(n)?.vers);if(!j)return;
+noms.filter(n=>!estDev(n)&&!P.get(n)?.supprime).forEach(n=>ecrire(n,{supprime:true}));
+try{localStorage.setItem(KEY+'-membres',JSON.stringify([j]));localStorage.setItem(KEY+'-nettoyage-dev','1')}catch(e){}
+if(moi()!==j)moiDevient(j);appliquer()};
+
 const bouton=t=>t.closest?.('#choixqui>button');
 const nomDe=b=>b.querySelector('span')?.textContent||b.textContent;
 async function renommer(n){if(!await autorise(n))return;
