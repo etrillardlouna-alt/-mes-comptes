@@ -961,6 +961,7 @@ data.forEach(a=>{if(a.proprio&&!a.del&&suivre(a.proprio)!==a.proprio){a.proprio=
 document.querySelectorAll('#choixqui>button,#f [name=proprio] option').forEach(b=>{if(anciens.includes(b.textContent))b.remove()});
 const m=moi();if(m&&suivre(m)!==m){if(suivre(m))moiDevient(suivre(m));else{choisi='';try{localStorage.removeItem(KEY+'-moi')}catch(e){}document.getElementById('quisuis').click()}}render()}
 window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('persos');c.onSnapshot(async s=>{if(s.metadata?.fromCache&&!s.docs.length)return;col=c;P.clear();s.docs.forEach(d=>P.set(d.id,d.data()));Object.entries(attente).forEach(([n,v])=>{P.set(n,v);envoi(n)});garderP();appliquer();
+if(!s.metadata?.fromCache)liste().forEach(m=>{if(!P.has(m)&&!m.includes('/')&&m!=='.'&&m!=='..'&&m!=='Tout'){P.set(m,{});c.doc(m).set({}).catch(()=>{})}});
 const n=moi();if(n&&!P.get(n)?.h&&!occupe){occupe=true;await autorise(n);occupe=false}},()=>{})});
 
 const bouton=t=>t.closest?.('#choixqui>button');
@@ -999,7 +1000,7 @@ autorise(n).then(v=>{if(v){passe=true;b.click()}});return}
 <script>(()=>{const P=document.getElementById('panneau'),d=document.createElement('details');d.id='d-acces';
 d.style.cssText='margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:#161618;padding:4px 10px';
 d.innerHTML='<summary style="padding:14px 4px;font-size:16px">Demandes d’accès</summary><div><p>Aucune demande.</p></div>';
-const zone=d.lastElementChild;P.append(d);const v=document.createElement('p');v.id='version';v.textContent='Version 1';P.append(v);const droits=P.querySelector('footer.sign');droits.style.textAlign='center';P.append(droits);const secu=document.getElementById('secu');secu.style.textAlign='center';P.append(secu);
+const zone=d.lastElementChild;P.append(d);const v=document.createElement('p');v.id='version';/* à chaque mise à jour : +0.1 ; après 1.9 vient 2.0, jamais 1.10 */v.textContent='Version 1.1';P.append(v);const droits=P.querySelector('footer.sign');droits.style.textAlign='center';P.append(droits);const secu=document.getElementById('secu');secu.style.textAlign='center';P.append(secu);
 window.claude.use('db').then(db=>{if(!db)return;const c=db.collection('demandes');c.onSnapshot(s=>{
 d.querySelector('summary').textContent='Demandes d’accès'+(s.docs.length?' ('+s.docs.length+')':'');
 if(!s.docs.length){zone.innerHTML='<p>Aucune demande.</p>';return}
