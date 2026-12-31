@@ -640,12 +640,23 @@ z.innerHTML='<input maxlength="60" placeholder="Nouveau code" aria-label="Nouvea
 document.querySelector('main').append(z);const champ=z.querySelector('input'),msg=z.querySelector('p'),liste=z.querySelector('div');
 let l=[];try{l=JSON.parse(localStorage.getItem(CLE))||[]}catch(e){}
 const garder=()=>{try{localStorage.setItem(CLE,JSON.stringify(l))}catch(e){msg.textContent='Impossible d’enregistrer sur cet appareil.'}};
+let col=null,att={};try{att=JSON.parse(localStorage.getItem(CLE+'-attente'))||{}}catch(e){}
+const garderA=()=>{try{localStorage.setItem(CLE+'-attente',JSON.stringify(att))}catch(e){}};
+const id=c=>'promo-'+encodeURIComponent(c);
+const envoi=c=>{const v=att[c];col?.doc(id(c)).set(v).then(()=>{if(att[c]===v){delete att[c];garderA()}}).catch(()=>{msg.textContent='Code pas encore synchronisé.'})};
+const noter=(c,supprime)=>{att[c]={code:c,supprime,date:Date.now()};garderA();envoi(c)};
 const secours=c=>{const t=document.createElement('textarea');t.value=c;t.readOnly=true;document.body.append(t);t.select();t.setSelectionRange(0,c.length);let ok=false;try{ok=document.execCommand('copy')}catch(e){}t.remove();return ok};
 const copier=async c=>{let ok=false;try{await navigator.clipboard.writeText(c);ok=true}catch(e){ok=secours(c)}msg.textContent=ok?'Copié : '+c:'Copie impossible : appuie longtemps sur le code.'};
 const montrer=()=>{liste.replaceChildren(...l.map((c,i)=>{const d=document.createElement('div'),b=document.createElement('button'),x=document.createElement('button');d.className='ligne';b.type=x.type='button';b.className='code';b.style.userSelect=b.style.webkitUserSelect='text';b.textContent=c;b.onclick=()=>copier(c);x.className='sup';x.textContent='✕';x.setAttribute('aria-label','Supprimer '+c);
-x.onclick=()=>{if(x.textContent==='✕'){x.textContent='OK ?';return}l.splice(i,1);garder();montrer()};d.append(b,x);return d}))};
-z.querySelector('button').onclick=()=>{const c=champ.value.trim();if(!c)return;if(!l.includes(c)){l.unshift(c);garder()}champ.value='';msg.textContent='';montrer()};
-champ.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();z.querySelector('button').click()}};montrer()})()</script>
+x.onclick=()=>{if(x.textContent==='✕'){x.textContent='OK ?';return}l.splice(i,1);garder();noter(c,true);montrer()};d.append(b,x);return d}))};
+z.querySelector('button').onclick=()=>{const c=champ.value.trim();if(!c)return;if(!l.includes(c)){l.unshift(c);garder();noter(c,false)}champ.value='';msg.textContent='';montrer()};
+champ.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();z.querySelector('button').click()}};montrer();
+window.claude?.use('db').then(db=>{if(!db)return;const c=db.collection('jeu');c.onSnapshot(s=>{if(s.metadata?.fromCache)return;col=c;
+const tous=new Map();s.docs.forEach(d=>{const x=d.data();if(d.id.startsWith('promo-'))tous.set(x.code,x)});
+const d0=Date.now();l.forEach((code,i)=>{if(!tous.has(code)&&!att[code])att[code]={code,supprime:false,date:d0-i}});garderA();
+Object.values(att).forEach(x=>tous.set(x.code,x));
+l=[...tous.values()].filter(x=>!x.supprime).sort((a,b)=>b.date-a.date).map(x=>x.code);garder();montrer();
+Object.keys(att).forEach(envoi)},()=>{msg.textContent='Synchronisation des codes perdue. Recharge la page.'})}).catch(()=>{})})()</script>
 <style>
 body[data-page=promo] main>header{display:none!important}
 #jeu{display:none}body[data-page=promo] #jeu{display:block;order:-1;margin-bottom:22px}
@@ -889,7 +900,12 @@ const d=document.createElement('details');d.id='maj-github';d.style.cssText='mar
 d.innerHTML='<summary style="padding:14px 0;cursor:pointer">Mise à jour de l’application</summary><p>Clé GitHub (une seule fois)</p><input type="password" autocomplete="off" placeholder="github_pat_…" style="width:100%;box-sizing:border-box;font-size:16px;padding:12px"><p>Nouveau fichier index.html</p><input type="file" accept=".html,text/html" style="max-width:100%"><p><button type="button" style="padding:12px 16px">Mettre à jour</button> <button type="button" style="padding:12px 16px">Oublier la clé</button></p><progress max="100" value="0" hidden style="width:100%;height:18px"></progress><p role="status"></p><p><button type="button" id="maj-refresh" style="padding:12px 16px">Rafraîchir la page</button></p>';
 const [cle,fic]=d.querySelectorAll('input'),[ok,oubli]=d.querySelectorAll('button'),etat=d.querySelector('[role=status]'),barre=d.querySelector('progress'),rafr=d.querySelector('#maj-refresh'),dire=t=>etat.textContent=t,pct=v=>{barre.hidden=false;barre.value=v};
 rafr.onclick=async()=>{dire('Rafraîchissement…');try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}if(navigator.serviceWorker){for(const w of await navigator.serviceWorker.getRegistrations())await w.unregister()}}catch(e){}location.replace(location.pathname+'?v='+Date.now())};
-try{cle.value=localStorage.getItem(CLE)||''}catch(e){}
+const bc=document.createElement('button'),rang=document.createElement('div');bc.type='button';bc.textContent='🔑';bc.setAttribute('aria-label','Mettre ma clé dans la case');bc.style.cssText='flex:none;width:52px;font-size:22px';
+rang.style.cssText='display:flex;gap:8px';cle.before(rang);rang.append(cle,bc);cle.style.flex='1';cle.style.minWidth='0';
+bc.onclick=async()=>{const code=prompt('Code à 4 chiffres');if(code===null)return;if(code.trim()!=='4848')return dire('Code incorrect.');
+const tape=cle.value.trim();let k=tape;try{if(tape)localStorage.setItem(CLE,tape);else k=localStorage.getItem(CLE)||''}catch(e){}
+if(!k)return dire('Aucune clé enregistrée : colle-la dans la case, puis touche 🔑.');cle.value=k;
+dire('Clé placée dans la case.')};
 oubli.onclick=()=>{try{localStorage.removeItem(CLE)}catch(e){}cle.value='';dire('Clé effacée de cet appareil.')};
 ok.onclick=async()=>{const k=cle.value.trim(),f=fic.files[0];if(!k||!f)return dire('Il faut la clé et le fichier.');
 ok.disabled=true;try{const texte=await f.text();
